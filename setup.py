@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 from datetime import datetime
+import re
 import subprocess
 
 from setuptools import setup, find_packages
@@ -22,6 +23,53 @@ def get_features_args():
         features_args.append("-DFLASH_MLA_DISABLE_FP16")
     return features_args
 
+def normalize_cuda_arch(arch: str):
+    arch = arch.strip().lower()
+    arch = arch.replace("compute_", "").replace("sm_", "")
+    arch = arch.replace("-real", "").replace(".", "")
+    aliases = {
+        "90": "90a",
+        "100": "100f",
+        "121": "121a",
+    }
+    return aliases.get(arch, arch)
+
+def requested_cuda_archs(disable_sm100: bool, disable_sm90: bool):
+    requested = os.getenv("FLASH_MLA_CUDA_ARCHS", "").strip()
+    if requested:
+        return [
+            normalize_cuda_arch(arch)
+            for arch in re.split(r"[\s,;]+", requested)
+            if arch.strip()
+        ]
+
+    archs = []
+    if not disable_sm100:
+        archs.append("100f")
+    if not disable_sm90:
+        archs.append("90a")
+    return archs
+
+def cuda_arch_flag(arch: str, major: int, minor: int):
+    arch_flags = {
+        "90a": ("compute_90a", "sm_90a", (12, 0)),
+        "100f": ("compute_100f", "sm_100f", (12, 9)),
+        "121a": ("compute_121a", "sm_121a", (13, 0)),
+    }
+    if arch not in arch_flags:
+        raise AssertionError(
+            f"Unsupported FLASH_MLA_CUDA_ARCHS entry: {arch}. "
+            "Supported values are 90a, 100f, and 121a."
+        )
+
+    compute, code, min_version = arch_flags[arch]
+    if (major, minor) < min_version:
+        required = f"{min_version[0]}.{min_version[1]}"
+        raise AssertionError(
+            f"{code} compilation for Flash MLA requires NVCC {required} or higher."
+        )
+    return ["-gencode", f"arch={compute},code={code}"]
+
 def get_arch_flags():
     # Check NVCC Version
     # NOTE The "CUDA_HOME" here is not necessarily from the `CUDA_HOME` environment variable. For more details, see `torch/utils/cpp_extension.py`
@@ -35,14 +83,13 @@ def get_arch_flags():
 
     DISABLE_SM100 = is_flag_set("FLASH_MLA_DISABLE_SM100")
     DISABLE_SM90 = is_flag_set("FLASH_MLA_DISABLE_SM90")
-    if major < 12 or (major == 12 and minor <= 8):
+    explicit_archs = bool(os.getenv("FLASH_MLA_CUDA_ARCHS", "").strip())
+    if not explicit_archs and (major < 12 or (major == 12 and minor <= 8)):
         assert DISABLE_SM100, "sm100 compilation for Flash MLA requires NVCC 12.9 or higher. Please set FLASH_MLA_DISABLE_SM100=1 to disable sm100 compilation, or update your environment."    # TODO Implement this
 
     arch_flags = []
-    if not DISABLE_SM100:
-        arch_flags.extend(["-gencode", "arch=compute_100f,code=sm_100f"])
-    if not DISABLE_SM90:
-        arch_flags.extend(["-gencode", "arch=compute_90a,code=sm_90a"])
+    for arch in requested_cuda_archs(DISABLE_SM100, DISABLE_SM90):
+        arch_flags.extend(cuda_arch_flag(arch, major, minor))
     return arch_flags
 
 def get_nvcc_thread_args():
