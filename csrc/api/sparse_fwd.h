@@ -5,6 +5,7 @@
 #include "params.h"
 
 #include "sm90/prefill/sparse/phase1.h"
+#include "sm121/prefill/sparse/interface.h"
 #include "sm100/prefill/sparse/fwd/head128/phase1.h"
 #include "sm100/prefill/sparse/fwd/head64/phase1.h"
 #include "sm100/prefill/sparse/fwd_for_small_topk/head128/phase1.h"
@@ -110,6 +111,9 @@ static std::vector<at::Tensor> sparse_attn_prefill_interface(
     using bf16 = cutlass::bfloat16_t;
     
     Arch arch = Arch();
+    if (arch.is_sm121a()) {
+        return sm121::sparse_attn_prefill(q, kv, indices, sm_scale, d_v, attn_sink, topk_length);
+    }
     bool is_sm90a = arch.is_sm90a();
     bool is_sm100f = arch.is_sm100f();
     TORCH_CHECK(is_sm90a || is_sm100f, "Sparse Attention Forward Kernel is only supported on SM90a and SM100f architectures.");

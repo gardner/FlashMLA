@@ -2,11 +2,26 @@
 
 #include <c10/cuda/CUDAGuard.h>
 #include <c10/cuda/CUDAStream.h>
+#include <c10/util/Exception.h>
 #include <cuda_bf16.h>
 #include "common/mask.cuh"
 #include "common/utils.hpp"
 
 #include "fmha_cutlass_bwd_sm100.cuh"
+
+namespace {
+
+void check_native_sm121a_fmha_bwd_unsupported(const at::Tensor& q) {
+  cudaDeviceProp prop{};
+  cudaError_t err = cudaGetDeviceProperties(&prop, q.get_device());
+  TORCH_CHECK(err == cudaSuccess, "cudaGetDeviceProperties failed: ", cudaGetErrorString(err));
+  TORCH_CHECK(
+      !(prop.major == 12 && prop.minor == 1),
+      "Dense prefill FMHA backward has no native SM121A implementation yet; "
+      "SM100 tcgen05 kernels cannot be used on SM121A.");
+}
+
+}  // namespace
 
 template<class Mask, class Varlen, class Element, class ElementOut, class Mla>
 void call_run_fmha_bwd([[maybe_unused]] Mask mask, [[maybe_unused]] Varlen is_varlen,
@@ -33,6 +48,7 @@ void FMHACutlassSM100BwdRun(at::Tensor workspace_buffer, at::Tensor d_o, at::Ten
                             int mask_mode_code, float softmax_scale, int max_seqlen_q, int max_seqlen_kv, bool is_varlen) {
 
   const c10::cuda::OptionalCUDAGuard device_guard(q.device());
+  check_native_sm121a_fmha_bwd_unsupported(q);
 
   int head_dim_qk = q.size(-1);
   int head_dim_vo = v.size(-1);
