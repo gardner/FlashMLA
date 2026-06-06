@@ -608,7 +608,7 @@ KernelTemplate<D_QK>::sparse_attn_fwd_kernel_devfunc(const SparseAttnFwdParams &
 
 #else
     if (cute::thread0()) {
-        CUTE_INVALID_CONTROL_PATH("This kernel only supports sm100");
+        CUTE_INVALID_CONTROL_PATH("This kernel only supports sm100-sm119; sm121a requires a native port");
     }
 #endif
 }

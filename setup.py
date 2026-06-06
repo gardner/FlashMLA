@@ -96,6 +96,15 @@ def get_nvcc_thread_args():
     nvcc_threads = os.getenv("NVCC_THREADS") or "32"
     return ["--threads", nvcc_threads]
 
+def get_cuda_cccl_include_dirs():
+    if CUDA_HOME is None:
+        return []
+
+    cuda_home = Path(CUDA_HOME)
+    candidates = [cuda_home / "include" / "cccl"]
+    candidates.extend(sorted((cuda_home / "targets").glob("*/include/cccl")))
+    return [path for path in candidates if path.is_dir()]
+
 subprocess.run(["git", "submodule", "update", "--init", "csrc/cutlass"])
 
 this_dir = os.path.dirname(os.path.abspath(__file__))
@@ -138,6 +147,16 @@ ext_modules.append(
             "csrc/sm100/prefill/dense/fmha_cutlass_fwd_sm100.cu",
             "csrc/sm100/prefill/dense/fmha_cutlass_bwd_sm100.cu",
 
+            # sm121 dense prefill
+            "csrc/sm121/prefill/dense/fmha_dense_prefill_sm121.cu",
+
+            # sm121 dense decode
+            "csrc/sm121/decode/dense/dense_decode_sm121.cu",
+
+            # sm121 sparse prefill/decode
+            "csrc/sm121/prefill/sparse/sparse_prefill_sm121.cu",
+            "csrc/sm121/decode/sparse/sparse_decode_sm121.cu",
+
             # sm100 sparse prefill
             "csrc/sm100/prefill/sparse/fwd/head64/instantiations/phase1_k512.cu",
             "csrc/sm100/prefill/sparse/fwd/head64/instantiations/phase1_k576.cu",
@@ -176,7 +195,7 @@ ext_modules.append(
             Path(this_dir) / "csrc" / "sm90",
             Path(this_dir) / "csrc" / "cutlass" / "include",
             Path(this_dir) / "csrc" / "cutlass" / "tools" / "util" / "include",
-        ],
+        ] + get_cuda_cccl_include_dirs(),
     )
 )
 

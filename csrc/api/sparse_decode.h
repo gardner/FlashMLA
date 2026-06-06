@@ -4,6 +4,7 @@
 
 #include "params.h"
 
+#include "sm121/decode/sparse/interface.h"
 #include "sm90/decode/sparse_fp8/splitkv_mla.h"
 #include "sm100/decode/head64/kernel.h"
 #include "sm100/prefill/sparse/fwd_for_small_topk/head128/phase1.h"
@@ -199,6 +200,14 @@ sparse_attn_decode_interface(
 
     // Check the architecture
     Arch arch = Arch();
+    if (arch.is_sm121a()) {
+        return sm121::sparse_attn_decode(
+            q, kv, indices, topk_length, attn_sink,
+            tile_scheduler_metadata, num_splits,
+            extra_kv, extra_indices, extra_topk_length,
+            d_v, sm_scale
+        );
+    }
 
     KU_CHECK_NDIM(q, 4);
     KU_CHECK_NDIM(kv, 4);

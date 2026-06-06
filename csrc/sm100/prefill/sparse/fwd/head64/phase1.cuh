@@ -575,7 +575,7 @@ sparse_attn_fwd_kernel(__grid_constant__ const SparseAttnFwdParams params, __gri
 
 #else
     if (cute::thread0()) {
-        CUTE_INVALID_CONTROL_PATH("This kernel only supports sm100");
+        CUTE_INVALID_CONTROL_PATH("This kernel only supports sm100-sm119; sm121a requires a native port");
     }
 #endif
 }

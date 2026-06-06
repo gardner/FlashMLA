@@ -7,6 +7,7 @@
 #include "params.h"
 
 #include "sm90/decode/dense/splitkv_mla.h"
+#include "sm121/decode/dense/interface.h"
 #include "smxx/decode/get_decoding_sched_meta/get_decoding_sched_meta.h"
 #include "smxx/decode/combine/combine.h"
 
@@ -24,6 +25,14 @@ dense_attn_decode_interface(
 ) {
     // Check arch
     Arch arch = Arch();
+    if (arch.is_sm121a()) {
+        return sm121::dense_attn_decode(
+            q, kcache, head_size_v,
+            seqlens_k, block_table,
+            softmax_scale, is_causal,
+            tile_scheduler_metadata, num_splits
+        );
+    }
     if (!arch.is_sm90a()) {
         TORCH_CHECK(false, "Dense decode MLA is only supported on SM90a architecture");
     }
