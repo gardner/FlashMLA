@@ -9,6 +9,7 @@ import lib
 import ref
 
 _counter = kk.Counter()
+SPARSE_PREFILL_MIN_TFLOPS = 0.005
 
 @torch.inference_mode()
 def run_test(p: TestParam) -> bool:
@@ -31,9 +32,17 @@ def run_test(p: TestParam) -> bool:
 
     if p.num_runs > 0:
         flops_and_mem_vol = lib.count_flop_and_mem_vol(p, t)
-        prefill_ans_time = kk.bench_kineto(run_prefill, num_tests=p.num_runs).get_kernel_time("sparse_attn_fwd")
+        prefill_ans_time = kk.bench_by_cuda_events(
+            run_prefill,
+            num_warmups_each=1,
+            num_runs_each=p.num_runs,
+        )
         prefill_flops = flops_and_mem_vol.fwd_flop/prefill_ans_time/1e12
         prefill_mem_bw = flops_and_mem_vol.fwd_mem_vol/prefill_ans_time/1e12
+        assert prefill_flops >= SPARSE_PREFILL_MIN_TFLOPS, (
+            f"sparse prefill throughput {prefill_flops:.6f} TFLOPS "
+            f"fell below threshold {SPARSE_PREFILL_MIN_TFLOPS:.6f}"
+        )
         print(f"Prefill:  {prefill_ans_time*1e6:4.0f} us, {prefill_flops:6.1f} TFlops, {prefill_mem_bw:4.2f} TBps")
 
     if p.check_correctness:
@@ -177,4 +186,3 @@ if __name__ == '__main__':
         sys.exit(1)
     else:
         print(f"\033[32m\033[1mAll {len(testcases)} cases passed!\033[0m")
-

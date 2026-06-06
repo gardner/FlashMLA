@@ -58,6 +58,9 @@
     invalid indices, `topk_length`, `attn_sink`, and grouped query heads.
   - Exact-wheel sparse decode correctness smoke: pass for V32 FP8 sparse cache
     and MODEL1 FP8 sparse cache with an extra KV scope.
+  - Sparse-prefill performance smoke now uses CUDA-event timing and enforces a
+    small GB10 TFLOPS floor after the benchmark harness was fixed to use a
+    writable Triton cache and normalize negative seeds.
   - For dirty local rebuilds with the same `1.0.0+c52ce0a` version, smoke tests
     should extract the exact wheel or clear the uv cache to avoid reusing a
     previous cached install.

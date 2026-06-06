@@ -35,6 +35,9 @@ def set_random_seed(seed: int):
     import numpy as np
     import torch
 
+    if seed < 0:
+        seed %= 2**32
+
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)

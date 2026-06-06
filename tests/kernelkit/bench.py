@@ -1,10 +1,24 @@
-from typing import Tuple, List, Callable, Union, Dict, overload
 import dataclasses
+import os
+import tempfile
+from pathlib import Path
+from typing import Tuple, List, Callable, Union, Dict, overload
 
 import torch
 import triton
 
 from .utils import is_using_profiling_tools
+
+
+def _ensure_triton_cache_dir() -> None:
+    cache_dir = os.environ.get("TRITON_CACHE_DIR")
+    if cache_dir:
+        Path(cache_dir).mkdir(parents=True, exist_ok=True)
+        return
+
+    fallback_cache_dir = Path(tempfile.gettempdir()) / "triton-cache"
+    fallback_cache_dir.mkdir(parents=True, exist_ok=True)
+    os.environ["TRITON_CACHE_DIR"] = str(fallback_cache_dir)
 
 class empty_suppress:
     def __enter__(self):
@@ -105,6 +119,7 @@ def bench_kineto(fn: Callable, num_tests: int = 30,
     """
     Run `fn` for `num_tests` times under `bench_kineto` (CUPTI), and returns a BenchKinetoRawResult
     """
+    _ensure_triton_cache_dir()
     using_nsys = is_using_profiling_tools()
 
     # By default, flush L2 with an excessive 8GB memset to give the GPU some (literal) chill time without full idle
@@ -164,6 +179,7 @@ def bench_by_cuda_events(kernels: List[Callable], num_warmups_each: int, num_run
 def bench_by_cuda_events(kernels: Callable, num_warmups_each: int, num_runs_each: int) -> float: ...
 
 def bench_by_cuda_events(kernels: Union[List[Callable], Callable], num_warmups_each: int, num_runs_each: int) -> Union[List[float], float]:
+    _ensure_triton_cache_dir()
     buf_for_l2_clear = torch.empty(int(256e6//4), dtype=torch.int32, device='cuda')
 
     is_kernel_single_callable = isinstance(kernels, Callable)
